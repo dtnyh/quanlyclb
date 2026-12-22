@@ -1,48 +1,13 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Yên Hòa • Quản lý CLB</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f2f6fb;color:#163355;font:15px/1.55 system-ui}header,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#092f62;color:white;padding:18px 5%;justify-content:space-between}header b{letter-spacing:2px}main{max-width:1160px;margin:4vh auto;padding:0 4%}article,dialog,section{border:1px solid #dae4ed;border-radius:18px;background:white;padding:24px;box-shadow:0 10px 32px #15376108}article{margin:10vh auto;max-width:440px;border-top:5px solid #10766e}h1{line-height:1.22;letter-spacing:-.8px}small{font-weight:700;letter-spacing:1px;color:#08726a}input,select,button{border:1px solid #d3dfec;border-radius:9px;font:inherit;padding:10px 13px;background:white;color:inherit;max-width:100%}button{cursor:pointer;color:#174881;font-weight:600}button:hover,button.on,form button{background:#1454ac;color:white}form{display:grid;gap:13px}form input{width:100%;margin-top:5px}nav{position:sticky;top:0;z-index:2;margin:20px 0;padding:10px 0;background:#f2f6fb}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px;margin:20px 0}.metrics div{background:#fff;border-radius:14px;padding:15px;border:1px solid #dae4ed}.metrics strong{display:block;font-size:28px;color:#075f69}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}th,td{padding:12px;border-bottom:1px solid #e6edf3}th{background:#f4f8fc}td button{border:0;padding:0 6px}dialog{width:min(480px,94%);color:inherit}dialog::backdrop{background:#0b2e5180}p{overflow-wrap:anywhere}#msg{color:#ae3529;text-align:center}progress{accent-color:#12867c;width:100%}@media(max-width:600px){section{padding:12px}nav button{font-size:13px;padding:8px}h1{font-size:25px}.line>*{flex:auto}article{margin:5vh auto}}
-textarea{display:block;width:100%;font:inherit;color:inherit;border:1px solid #d3dfec;border-radius:9px;padding:10px 13px;resize:vertical}fieldset{min-width:0;border:1px solid #d3dfec;border-radius:9px}.notice-clubs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px;margin-top:14px}.notice-clubs label{display:flex;align-items:baseline;gap:6px}.notice-clubs input{width:auto}.notice-item{border-bottom:1px solid #dae4ed;padding:12px 0}.notice-item h3{margin:0}.notice-text{white-space:pre-wrap}</style>
-<header><b>YH　/　THPT YÊN HÒA</b><span>Đoàn trường　·　2026 – 2027</span></header>
-<main><div id="root"></div><p id="msg" role="alert"></p></main><dialog id="detail"></dialog>
-<script src="./site/config.js"></script><script src="./site/clubs.js"></script><script src="./site/notices.js"></script><script>
-const apiOrigin=window.QUANLYCLB_API,endpoint=apiOrigin ? apiOrigin+'/api' : '', ids=Object.keys(clubNames),$=x=>document.getElementById(x),root=$('root'),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d'),fields=['Họ và tên','Lớp','Ngày sinh','Email','Gen','Nhiệm kỳ','Chức vụ','Vị trí','Nhiệm vụ','Trạng thái'],active='Đang hoạt động',stop='Dừng hoạt động';
-let data,club,admin=false,demo=false,token='',version=0;
-function sample(){return {org:['Yên Hòa • CLB mẫu','YH','Học thuật','3','','2','Nội dung, Truyền thông','Chia sẻ phương pháp học tập'],rows:['Nguyễn An','Trần Chi','Lê Minh'].map((n,i)=>[n,['11A1','10D2','12A4'][i],'—','—','Gen '+(3-i),'2026–2027',i?'Thành viên':'Chủ tịch','Nội dung','Sinh hoạt định kỳ',i===2?stop:active])}}
-async function api(action,extra={}){
- if(!endpoint)throw Error('Bản xem thử chưa kết nối. Hãy chọn Xem thử bằng dữ liệu mẫu.');
- const r=await fetch(endpoint,{method:'POST',body:JSON.stringify({token,action,...extra}),credentials:'omit',referrerPolicy:'no-referrer'});const j=await r.json();if(j.error)throw Error(j.error);return j.data
-}
-function bind(fn){$('form').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button[type=submit]');b.disabled=true;$('msg').textContent='Đang xử lý…';try{await fn(Object.fromEntries(new FormData(f)));$('msg').textContent=''}catch(x){$('msg').textContent=x.message}finally{b.disabled=false}}}
-function login(){version++;data=null;demo=false;admin=false;token='';$('detail').close();$('detail').innerHTML='';$('msg').textContent='';root.innerHTML='<article><small>CỔNG QUẢN TRỊ CLB</small><h1>Quản lý câu lạc bộ học sinh</h1><form id="form"><label>Tên đăng nhập<input required name="user" autocomplete="username"></label><label>Mật khẩu<input id="pw" required type="password" name="password" autocomplete="current-password"></label><label><input style="width:auto" type="checkbox" onchange="toggle(this)"> Hiện mật khẩu</label><button type="submit">Đăng nhập →</button></form><p>Quên mật khẩu? Liên hệ BCH Đoàn trường để được đặt lại.</p>'+(endpoint?'':'<button id="preview">Xem thử bằng dữ liệu mẫu</button>')+'</article>';
- if(!endpoint)$('preview').onclick=()=>{demo=true;club='yhsc';load()};
- bind(async p=>{const a=await api('login',p);token=a.token;admin=a.club==='*';club=admin?ids[0]:a.club;await load()})}
-function toggle(x){$('pw').type=x.checked?'text':'password'}
-function options(a){return a.map(v=>'<option>'+esc(v)+'</option>').join('')}
-async function load(){let seq=++version;root.innerHTML='Đang tải…';try{const d=demo?sample():await api('read',{club});if(seq!==version)return;data=d;show(0)}catch(e){if(seq===version){login();$('msg').textContent=e.message}}}
-function show(i){
- $('msg').textContent='';const r=data.rows,n=r.filter(x=>x[9]===active).length;
- root.innerHTML='<div class="line"><small>'+(demo?'DỮ LIỆU MẪU':admin?'BCH ĐOÀN TRƯỜNG':'BAN ĐIỀU HÀNH')+'</small>'+(admin?'<select aria-label="CLB" id="club">'+clubOptions()+'</select>':'')+'<button onclick="load()">Cập nhật</button></div><h1>'+esc(data.org[0]||club.toUpperCase())+'</h1><nav>'+['Tổng quan','Thành viên','Thông tin CLB','Tài khoản','Thông báo'].map((v,j)=>'<button class="'+(i===j?'on':'')+'" onclick="show('+j+')">'+v+'</button>').join('')+'</nav><section id="panel"></section>';
- if(admin){$('club').value=club;$('club').onchange=e=>{club=e.target.value;load()}}
-
- const panel=$('panel');
- if(data.unavailable && i<3){
-   panel.innerHTML='<h2>Chưa tải được hồ sơ từ Google Sheets</h2><p>Bạn vẫn có thể sử dụng mục Thông báo và Tài khoản.</p><button onclick="show(4)">Mở thông báo</button>';
-   return
- }
- if(i===4){showNotices(panel);return}
- if(i===0){panel.innerHTML='<small>THỐNG KÊ HỒ SƠ</small><div class="metrics">'+[['Tổng hồ sơ',r.length],['Đang hoạt động',n],['Dừng hoạt động',r.filter(x=>x[9]===stop).length],['Số thế hệ',new Set(r.map(x=>x[4]).filter(Boolean)).size]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')+'</div><h3>Thành viên đang hoạt động theo khối</h3>'+[10,11,12].map(k=>{let v=r.filter(x=>x[9]===active&&String(x[1]).startsWith(k)).length;return 'Khối '+k+' · '+v+'<progress max="'+(n||1)+'" value="'+v+'"></progress>'}).join('')+'<p><button onclick="show(1)">Xem danh sách →</button></p>';return}
- if(i===2){panel.innerHTML=info(['Tên CLB','Tên viết tắt','Nhóm','Số lượng kê khai','Facebook','Số ban','Tên ban','Mục tiêu','Chủ nhiệm','Email CLB','Chủ tịch'],data.org);return}
- if(i===3){if(demo){panel.innerHTML='<button id="exit">Thoát bản xem thử</button>';$('exit').onclick=login;return}
- panel.innerHTML='<button id="exit">Đăng xuất</button><h3>Đổi mật khẩu</h3><form id="form"><input required type="password" name="old" placeholder="Mật khẩu hiện tại"><input required type="password" minlength="12" name="password" placeholder="Mật khẩu mới từ 12 ký tự"><button type="submit">Lưu và đăng nhập lại</button></form>';
- $('exit').onclick=()=>{if(token)api('logout').catch(()=>{});login()};
- bind(async p=>{await api('change',p);login()});
- if(admin){let u=data.users.find(x=>x[1]===club)?.[0];panel.insertAdjacentHTML('beforeend','<h3>Tài khoản '+esc(club)+'</h3><form id="manage"><input required name="user" pattern="[a-z0-9._\\-]{2,32}" placeholder="Tên đăng nhập" '+(u?'readonly value="'+esc(u)+'"':'')+'><input type="password" required minlength="12" name="password" placeholder="Mật khẩu từ 12 ký tự"><button>'+(u?'Đặt lại mật khẩu':'Tạo tài khoản')+'</button></form>');$('manage').onsubmit=async e=>{e.preventDefault();try{await api('save',{club,...Object.fromEntries(new FormData(e.target))});await load()}catch(x){$('msg').textContent=x.message}};if(u){const enabled=data.users.find(x=>x[1]===club)?.[2];panel.insertAdjacentHTML('beforeend','<p>Tài khoản '+(enabled?'đang hoạt động':'đang khóa')+'</p><button id="toggle-account">'+(enabled?'Khóa tài khoản':'Mở khóa tài khoản')+'</button>');$('toggle-account').onclick=async()=>{try{await api('toggle',{club});await load()}catch(x){$('msg').textContent=x.message}}}}return}
- panel.innerHTML='<div class="line"><input id="q" placeholder="Tìm theo họ tên">'+[1,4,6,9].map(k=>'<select aria-label="'+fields[k]+'" id="f'+k+'"><option value="">Tất cả · '+fields[k]+'</option>'+options(k===9?[active,stop]:[...new Set(r.map(x=>x[k]).filter(Boolean))].sort())+'</select>').join('')+'<button onclick="show(1)">Đặt lại</button></div><div id="list"></div>';
- $('f9').value=active;panel.oninput=()=>draw(0);draw(0)
-}
-function info(keys,row){return keys.map((v,i)=>'<p><b>'+v+'</b><br>'+esc(row[i]||'—')+'</p>').join('')}
-function draw(page){const a=data.rows.map((x,i)=>i).filter(i=>{const x=data.rows[i];return norm(x[0]).includes(norm($('q').value.trim()))&&[1,4,6,9].every(k=>!$('f'+k).value||$('f'+k).value===x[k])});
- $('list').innerHTML='<p>'+a.length+' hồ sơ</p><div style="overflow:auto"><table><tr><th>Họ tên</th><th>Lớp</th><th>Gen</th><th>Chức vụ</th><th>Trạng thái</th></tr>'+a.slice(page*15,page*15+15).map(i=>{let x=data.rows[i];return '<tr><td><button onclick="openRow('+i+')">'+esc(x[0])+'</button></td>'+[1,4,6,9].map(k=>'<td>'+esc(x[k])+'</td>').join('')+'</tr>'}).join('')+'</table></div><p>'+(page?'<button onclick="draw('+(page-1)+')">← Trước</button>':'')+' Trang '+(page+1)+' '+(a.length>(page+1)*15?'<button onclick="draw('+(page+1)+')">Sau →</button>':'')+'</p>'}
-function openRow(i){$('detail').innerHTML='<form method="dialog"><button>Đóng</button></form>'+info(fields,data.rows[i]);$('detail').showModal()}
-window.addEventListener('pagehide',()=>{if(token)navigator.sendBeacon(endpoint,JSON.stringify({action:'logout',token}));login()});login()
-</script></html>
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Quản lý câu lạc bộ học sinh | THPT Yên Hòa</title>
+<script>window.location.replace('https://script.google.com/macros/s/AKfycbzEajCbwkyAwMegCTU7TPjt4PG5oQQzcZtSGpQtss7sO5XbZ-KvAVXtyFl-ajuLIjLq8g/exec');</script>
+<noscript><meta http-equiv="refresh" content="0;url=https://script.google.com/macros/s/AKfycbzEajCbwkyAwMegCTU7TPjt4PG5oQQzcZtSGpQtss7sO5XbZ-KvAVXtyFl-ajuLIjLq8g/exec"></noscript>
+<style>body{font:16px/1.6 system-ui;background:#f5f7fb;color:#182b54;margin:0}main{max-width:32rem;margin:12vh auto;padding:2rem;background:white;border-top:4px solid #215da7}h1{font-size:1.5rem}a{color:#215da7;font-weight:600}</style>
+</head>
+<body><main><b>THPT YÊN HÒA</b><h1>Quản lý câu lạc bộ học sinh</h1><p>Đang chuyển đến trang đăng nhập…</p><a href="https://script.google.com/macros/s/AKfycbzEajCbwkyAwMegCTU7TPjt4PG5oQQzcZtSGpQtss7sO5XbZ-KvAVXtyFl-ajuLIjLq8g/exec">Mở trang đăng nhập →</a></main></body>
+</html>
