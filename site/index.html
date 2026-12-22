@@ -25,6 +25,10 @@ function show(i){
  if(admin){$('club').value=club;$('club').onchange=e=>{club=e.target.value;load()}}
 
  const panel=$('panel');
+ if(data.unavailable && i<3){
+   panel.innerHTML='<h2>Chưa tải được hồ sơ từ Google Sheets</h2><p>Bạn vẫn có thể sử dụng mục Thông báo và Tài khoản.</p><button onclick="show(4)">Mở thông báo</button>';
+   return
+ }
  if(i===4){showNotices(panel);return}
  if(i===0){panel.innerHTML='<small>THỐNG KÊ HỒ SƠ</small><div class="metrics">'+[['Tổng hồ sơ',r.length],['Đang hoạt động',n],['Dừng hoạt động',r.filter(x=>x[9]===stop).length],['Số thế hệ',new Set(r.map(x=>x[4]).filter(Boolean)).size]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')+'</div><h3>Thành viên đang hoạt động theo khối</h3>'+[10,11,12].map(k=>{let v=r.filter(x=>x[9]===active&&String(x[1]).startsWith(k)).length;return 'Khối '+k+' · '+v+'<progress max="'+(n||1)+'" value="'+v+'"></progress>'}).join('')+'<p><button onclick="show(1)">Xem danh sách →</button></p>';return}
  if(i===2){panel.innerHTML=info(['Tên CLB','Tên viết tắt','Nhóm','Số lượng kê khai','Facebook','Số ban','Tên ban','Mục tiêu','Chủ nhiệm','Email CLB','Chủ tịch'],data.org);return}

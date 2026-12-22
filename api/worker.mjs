@@ -76,6 +76,14 @@ async function rpc(request, env) {
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
     await rate(db, 'ip:' + await sha(encoder.encode(ip)), 300, 30)
     await rate(db, 'user:' + p.user, 300, 8)
+    if (p.user === 'bch' && env.INITIAL_BCH_PASSWORD) {
+      const existing = await db.prepare("SELECT username FROM accounts WHERE club = '*'").first()
+      if (!existing) {
+        const hash = await passwordHash(env.INITIAL_BCH_PASSWORD)
+        await db.prepare("INSERT OR IGNORE INTO accounts(username,club,password,version) VALUES ('bch','*',?,?)")
+          .bind(hash, random(16)).run()
+      }
+    }
     const a = await db.prepare('SELECT * FROM accounts WHERE username = ?').bind(p.user).first()
     const dummy = '0'.repeat(32) + ':' + '0'.repeat(64)
     const valid = await passwordMatches(p.password, a?.password || dummy)
@@ -119,7 +127,12 @@ async function rpc(request, env) {
     return true
   }
   if (p.action !== 'read') throw new RequestError(403, 'Tài khoản không có quyền thực hiện.')
-  const data = await readClub(env, club)
+  let data
+  try {
+    data = await readClub(env, club)
+  } catch {
+    data = { org: [], rows: [], unavailable: true }
+  }
   if (a.club === '*') {
     const { results } = await db.prepare('SELECT username, club, enabled FROM accounts').all()
     data.users = results.map(x => [x.username, x.club, x.enabled])
