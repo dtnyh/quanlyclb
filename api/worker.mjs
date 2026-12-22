@@ -16,10 +16,15 @@ export class RequestError extends Error {
   }
 }
 
-async function derive(password, salt) {
-  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
+async function derive(password, salt, legacy = false) {
+  let material = encoder.encode(password)
   const bytes = Uint8Array.from(salt.match(/../g), x => parseInt(x, 16))
-  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes, iterations: 600000 }, key, 256))
+  const iterations = legacy ? 600000 : 100000
+  for (let round = 0; round < (legacy ? 1 : 6); round++) {
+    const key = await crypto.subtle.importKey('raw', material, 'PBKDF2', false, ['deriveBits'])
+    material = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes, iterations }, key, 256)
+  }
+  return hex(material)
 }
 
 export async function passwordHash(password) {
@@ -27,13 +32,22 @@ export async function passwordHash(password) {
     throw new RequestError(400, 'Mật khẩu cần ít nhất 12 ký tự và tối đa 128 byte.')
   }
   const salt = random(16)
-  return salt + ':' + await derive(password, salt)
+  return 'v2:' + salt + ':' + await derive(password, salt)
 }
 
-async function passwordMatches(password, stored) {
+async function passwordMatches(password, stored, initial) {
   if (typeof password !== 'string' || encoder.encode(password).length > 128) return false
-  const [salt, expected] = stored.split(':')
-  const actual = await derive(password, salt)
+  let actual, expected
+  if (stored === 'initial') {
+    if (!initial || initial.length < 12) return false
+    actual = await sha(encoder.encode(password))
+    expected = await sha(encoder.encode(initial))
+  } else {
+    const legacy = !stored.startsWith('v2:')
+    const fields = stored.split(':')
+    expected = fields.at(-1)
+    actual = await derive(password, fields.at(-2), legacy)
+  }
   let mismatch = actual.length ^ expected.length
   for (let i = 0; i < actual.length; i++) mismatch |= actual.charCodeAt(i) ^ expected.charCodeAt(i)
   return mismatch === 0
@@ -69,6 +83,7 @@ async function rpc(request, env) {
     throw new RequestError(400, 'Dữ liệu không hợp lệ.')
   }
   const db = env.DB
+  if (!db?.prepare) throw new RequestError(503, 'Worker chưa kết nối với cơ sở dữ liệu D1 (DB).')
   if (p.action === 'login') {
     if (typeof p.user !== 'string' || !usernamePattern.test(p.user)) {
       throw new RequestError(400, 'Thông tin đăng nhập chưa đúng.')
@@ -79,14 +94,17 @@ async function rpc(request, env) {
     if (p.user === 'bch' && env.INITIAL_BCH_PASSWORD) {
       const existing = await db.prepare("SELECT username FROM accounts WHERE club = '*'").first()
       if (!existing) {
-        const hash = await passwordHash(env.INITIAL_BCH_PASSWORD)
+        if (env.INITIAL_BCH_PASSWORD.length < 12 || encoder.encode(env.INITIAL_BCH_PASSWORD).length > 128) {
+          throw new RequestError(503, 'Mật khẩu khởi tạo BCH cần ít nhất 12 ký tự và tối đa 128 byte.')
+        }
+        const hash = 'initial'
         await db.prepare("INSERT OR IGNORE INTO accounts(username,club,password,version) VALUES ('bch','*',?,?)")
           .bind(hash, random(16)).run()
       }
     }
     const a = await db.prepare('SELECT * FROM accounts WHERE username = ?').bind(p.user).first()
-    const dummy = '0'.repeat(32) + ':' + '0'.repeat(64)
-    const valid = await passwordMatches(p.password, a?.password || dummy)
+    const dummy = 'v2:' + '0'.repeat(32) + ':' + '0'.repeat(64)
+    const valid = await passwordMatches(p.password, a?.password || dummy, a?.club === '*' ? env.INITIAL_BCH_PASSWORD : undefined)
     if (!valid || !a?.enabled) throw new RequestError(401, 'Thông tin đăng nhập chưa đúng.')
     const token = random(32)
     await db.batch([
@@ -103,7 +121,7 @@ async function rpc(request, env) {
   }
   if (p.action === 'change') {
     await rate(db, 'change:' + a.username, 300, 6)
-    if (!await passwordMatches(p.old, a.password)) throw new RequestError(400, 'Mật khẩu hiện tại chưa đúng.')
+    if (!await passwordMatches(p.old, a.password, a.club === '*' ? env.INITIAL_BCH_PASSWORD : undefined)) throw new RequestError(400, 'Mật khẩu hiện tại chưa đúng.')
     const changed = await db.prepare('UPDATE accounts SET password = ?, version = ? WHERE username = ? AND version = ?')
       .bind(await passwordHash(p.password), random(16), a.username, a.version).run()
     if (!changed.meta.changes) throw new RequestError(409, 'Tài khoản vừa thay đổi. Hãy đăng nhập lại.')
@@ -186,6 +204,9 @@ export default {
       } else throw new RequestError(404, 'Không tìm thấy chức năng.')
       return Response.json({ data }, { headers })
     } catch (error) {
+      if (!(error instanceof RequestError)) {
+        console.error('Request failed', path, error.name, error.stack?.split('\n')[1])
+      }
       const status = error instanceof RequestError ? error.status : 500
       const message = status === 500 ? 'Hệ thống tạm thời không xử lý được yêu cầu.' : error.message
       return Response.json({ error: message }, { status, headers })
