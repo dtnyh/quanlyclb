@@ -1,0 +1,14 @@
+name = "quanlyclb"
+main = "api/worker.mjs"
+compatibility_date = "2026-12-22"
+
+[vars]
+SITE_ORIGIN = "https://dtnyh.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "quanlyclb"
+database_id = "9069ad69-3545-41ac-b40e-b513d899b554"
+
+
+migrations_dir = "api/migrations"

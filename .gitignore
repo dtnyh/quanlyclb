@@ -1,0 +1,7 @@
+.wrangler/
+node_modules/
+.env*
+.dev.vars*
+*.local.sql
+*.pem
+*.pfx
